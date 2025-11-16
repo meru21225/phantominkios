@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>なんちゃってファントム・インク</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif; background-color: #f0f2f5; color: #333; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        #reset-container { width: 100%; max-width: 900px; margin-bottom: 15px; text-align: right; }
+        #reset-button { background-color: #f44336; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; }
+        h1, h2 { color: #1a237e; border-bottom: 2px solid #1a237e; padding-bottom: 5px; }
+        #game-container { width: 100%; max-width: 900px; background-color: #ffffff; padding: 20px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        #hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 15px; margin-bottom: 20px; min-height: 120px; }
+        .card { width: 150px; height: 100px; padding: 10px; border: 2px solid #cccccc; border-radius: 8px; background-color: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.05); box-sizing: border-box; transition: transform 0.2s, box-shadow 0.2s; }
+        .card hr { width: 80%; border: none; border-top: 1px solid #ddd; margin: 5px 0; }
+        .card-category { font-weight: bold; font-size: 14px; }
+        .card-question { font-size: 12.5px; line-height: 1.3; overflow-wrap: break-word; word-break: break-word; }
+        .card.selected { border-color: #ff4081; background-color: #ffe4e1; transform: translateY(-5px); box-shadow: 0 6px 12px rgba(255, 64, 129, 0.3); }
+        #actions { text-align: center; margin-top: 20px; padding: 10px; min-height: 50px; }
+        .choice-container { border: 1px solid #ddd; border-radius: 8px; padding: 15px; margin-top: 15px; background-color: #fafafa; text-align: left; }
+        .choice-text { margin-top: 0; margin-bottom: 10px; font-size: 16px; line-height: 1.6; font-weight: bold; }
+        .decide-btn { background-color: #3f51b5; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; font-size: 14px; margin: 5px; }
+        .copy-btn { background-color: #00796b; color: white; border: none; padding: 12px 20px; width: 80%; max-width: 400px; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; margin-bottom: 20px; }
+        #decision-section, #discard-section { margin-top: 30px; padding-top: 20px; border-top: 1px solid #ddd; }
+        #decision-list-items, #discard-list-items { list-style-type: decimal; padding-left: 20px; }
+        #decision-list-items li { background-color: #e8eaf6; margin-bottom: 8px; padding: 10px; border-radius: 5px; }
+        #discard-list-items li { background-color: #f5f5f5; color: #757575; margin-bottom: 8px; padding: 10px; border-radius: 5px; }
+        #deck-info { margin-top: 20px; text-align: center; color: #666; }
+
+        /* --- Modal Styles --- */
+        #copy-modal-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 1000; }
+        #copy-modal-content { background-color: #fff; padding: 20px; border-radius: 10px; width: 90%; max-width: 500px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); position: relative; }
+        #copy-modal-content h2 { margin-top: 0; color: #1a237e; }
+        #copy-text-area { width: 100%; min-height: 150px; margin-bottom: 15px; font-size: 16px; padding: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; }
+        #close-modal-btn { background-color: #6c757d; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-size: 16px; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <h1>なんちゃってファントム・インク</h1>
+        <div id="reset-container">
+            <button id="reset-button">ゲームをリセット</button>
+        </div>
+        <h2>あなたの手札 (7枚)</h2>
+        <p>手札から2枚のカードを選択してください。</p>
+        <div id="hand"></div>
+        <div id="actions"></div>
+        <div id="decision-section">
+            <h2>決定した質問カード一覧</h2>
+            <ul id="decision-list-items"></ul>
+        </div>
+        <div id="discard-section">
+            <h2>捨てたカード一覧</h2>
+            <ul id="discard-list-items"></ul>
+        </div>
+        <div id="deck-info">
+            山札の残り: <span id="deck-count">0</span>枚
+        </div>
+    </div>
+
+    <!-- Modal HTML -->
+    <div id="copy-modal-bg">
+        <div id="copy-modal-content">
+            <h2>テキストをコピー</h2>
+            <p>下のテキストを長押しするか、すべて選択してコピーしてください。</p>
+            <textarea id="copy-text-area" readonly></textarea>
+            <button id="close-modal-btn">閉じる</button>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            'use strict';
+            var allQuestions = ["服装: あなたは、それを使用するとき、どんな服を着ますか？","学問分野: それは、どんな学問分野で研究されていますか？","色: それは、何色をしていますか？","連想: それを聞いたとき、最初に頭に浮かぶ単語は何ですか？","事故: それは、どんな事故やケガを引き起こしますか？","形容詞: それを最もよく表す形容詞は何ですか？","体の部位: あなたがそれを使用するとき、体のどの部分を用いて使用しますか？","ブランド: それの、一般的なブランド名には何がありますか？","影響: それは、周囲の物にどのような影響を与えますか？","年代: どの年代の人たちが、それを一番好きそうですか？","埋める: それを、土の中に1年間埋めておいたら、何が起きますか？","入手場所: あなたがそれを購入したり、手に入れられる場所はどんなところですか？","動物: それを、もし動物に例えるとしたら、何ですか？","季節: それは、主にどんな季節に使用されますか？","概念: それは、どんな概念と関連性がありますか？","使用理由: あなたがそれを使用する理由は何ですか？","有名人: それを所有する、あるいは使っている有名人にはどんな人がいますか？","儀式: それは、どんな儀式でよくみられますか？","変化: それを変えることができるものは何ですか？","キャラクター: それを持っているか、使用する、空想上の人物は誰ですか？","都市: それは、どの都市と最も関連性がありますか？","価格: それに値段をつけるとしたら、どんな物と同じくらいの値段になると思いますか？","国: それは、どの国と最も関連性がありますか？","創造: それは、どのように作られますか？","作り手: それはどんな人間、あるいは何によって作られますか？","危険性: それと同じくらい危険な物は、何ですか？","破壊方法: それを破壊するとき、あなたは何を使用しますか？","嫌う: それを嫌う人は、どんな人ですか？","落下音: それを落としたら、どんな音がしますか？","食品名: それを食べ物に例えるとしたら、何ですか？","使用頻度: あなたは、どのくらいの頻度でそれを使用しますか？","食べる: あなたがそれを食べたとしたら、何が起こりますか？","お気に入り: それの中で、あなたが特にお気に入りの種類は何ですか？","好きな食べ物: もしそれに好きな食べ物があるとしたら、何になりますか？","使用感: それを使用したあと、あなたはどんな気持ちになりますか？","ゲーム: それが登場するゲームタイトルには何があると思いますか？","ジャンル: それが登場する可能性が最も高い映画や書籍のジャンルは何ですか？","贈り物: それを贈り物として受け取ったら、あなたはどう感じますか？","ギリシャの神: それは、どの古代ギリ-マの神と最も関連性がありますか？","生息地: どの生息地で、あなたがそれを見かける可能性が最も高いと思いますか？","争奪戦: それをめぐって人々が争うとしたら、原因は何になると思いますか？","廃棄: それが、死んだり、壊れたり、使用できなくなったときは、どこに移されますか？","ウソ: 相手チームをまどわすため、それとは関連性がないものを答えてください。","楽器: もしそれを楽器に例えるとしたら、何ですか？","歴史上の人物: それを持っていたか、あるいは使用した歴史上の人物は誰ですか？","半分: それを半分だけ持っているとしたら、あなたはどうしますか？","作り出す: それを使って、あなたは何を作ることができますか？","素材: それは、何でできていますか？","内部: それの中には、何が入っていますか？","誤用: それの間違った使用法は何ですか？","人生: あなたの人生において、それを最も有用であると感じるのは、どの時点ですか？","持ち上げる: それを持ち上げられるのは誰、あるいは何ですか？","家の中: それが家の中にあるとしたら、どこにあると思いますか？","祝日: それは、どんな祝日と最も関連性がありますか？","好み: このテーブルに座っている人のうち、それを最も好きそうなのは誰だと思いますか？","場所: それは、どこで見つけられますか？","メディアへの登場: それは、どんな本や映画、あるいはテレビ番組に登場しますか？","移動: それは、どんな方法で移動しますか？","ガマン: あなたは、それをどうやってガマンしますか？","持続性: それを放置しておいたら、どれくらいもちますか？","気分: それによって、あなたはどんな気分になりますか？","最も近い場所: それが一番近くにある場所はどこだと思いますか？","必要なもの: それを使用するために、何が必要ですか？","あだ名: それに「あだ名」をつけるとしたら、何にしますか？","使用音: それを使用したとき、どんな音がしますか？","意見: あなたは、それについて、個人的にどのように思っていますか？","反対語: それと反対、あるいは敵対するものは何ですか？","パーティー: それは、何をテーマにしたパーティーが一番似つかわしいですか？","動力源: それは、何を動力源としていますか？","問題解決: それは、どんな問題を解決できますか？","職業: それを仕事に使用するのは、どんな職業の人ですか？","反応: それが丘から突き落とされたら、どんな反応をすると思いますか？","形状: それにはどんな幾何学的な形状が含まれていますか？","類似物: それに似ているものは何ですか？","雨: それが雨の中に放置されたら、どうなると思いますか？","地域: どの大陸、あるいは地域において、最もそれを目にしますか？","大きさ: それと同じくらいの大きさの物には、何がありますか？","ニオイ: それのニオイは、何に似ていますか？","レストラン: それを最も提供しそうなのは、どんなレストランですか？","授業: それについて、あなたはどんな授業で習うと思いますか？","科学: どんな科学分野で、それを研究していますか？","擬態語/擬音語: それは、どんな擬態語や擬音語を発すると思いますか？","お店: それは、どんなお店で見つけられますか？","物語: それは、どんなおとぎ話や童話に一番登場しそうですか？","水没: それを水中に沈めたとしたら、何が起きますか？","重さ: それの重さは、他のどんなものと同じくらいですか？","武器: それを武器にするなら、あなたはどのように使用しますか？","ツアー: それを最も目にする機会があるのは、どんなツアーだと思いますか？","使用者: それを、持っていたり、使用するのは、どんな人たちですか？","バラエティー: それに含まれる品種、もしくは種類には、何がありますか？","入れ物: あなたは、それをどんな物に収納しますか？","第二の素材: それの副成分は、何ですか？","運搬: それは、どんな方法で運びますか？","用途: それは、何の目的で使用されますか？","使用場所: あなたは、それをどんな場所で使用しますか？","不適合素材: それの材料として、ふさわしくない素材は何ですか？","貯蔵場所: それは、どこに貯蔵されていますか？","超能力: それは、どんな超能力を望んでいると思いますか？","肌ざわり: それに触れたとき、どんな感触がしますか？","時間: それを使うとしたら、一日のうちのどんな時間ですか？","スーパーヒーロー: それは、どのスーパーヒーローと最も関連性がありますか？","味: それは、何の味に近いですか？"];
+
+            var deck = [], hand = [], selectedCards = [];
+            var handElement = document.getElementById('hand'), actionsElement = document.getElementById('actions'), decisionListElement = document.getElementById('decision-list-items'), discardListElement = document.getElementById('discard-list-items'), deckCountElement = document.getElementById('deck-count');
+            var modalBg = document.getElementById('copy-modal-bg'), closeModalBtn = document.getElementById('close-modal-btn'), copyTextArea = document.getElementById('copy-text-area');
+
+            function startGame() {
+                decisionListElement.innerHTML = ''; discardListElement.innerHTML = ''; actionsElement.innerHTML = ''; selectedCards = [];
+                deck = allQuestions.slice(0);
+                for (var i = deck.length - 1; i > 0; i--) {
+                    var j = Math.floor(Math.random() * (i + 1));
+                    var temp = deck[i]; deck[i] = deck[j]; deck[j] = temp;
+                }
+                hand = [];
+                for (var k = 0; k < 7; k++) { if (deck.length > 0) hand.push(deck.pop()); }
+                updateDeckCount();
+                renderHand();
+            }
+
+            function renderHand() {
+                handElement.innerHTML = '';
+                for (var i = 0; i < hand.length; i++) {
+                    var cardText = hand[i];
+                    var cardElement = document.createElement('div'); cardElement.className = 'card';
+                    var parts = cardText.split(':');
+                    cardElement.innerHTML = parts.length === 2 ? '<span class="card-category">' + parts[0] + '</span><hr><span class="card-question">' + parts[1].trim() + '</span>' : cardText;
+                    handElement.appendChild(cardElement);
+                }
+            }
+            
+            function updateSelection() {
+                var cardElements = handElement.children;
+                for (var i = 0; i < cardElements.length; i++) {
+                    var cardText = hand[i];
+                    var isSelected = false;
+                    for (var j = 0; j < selectedCards.length; j++) { if (selectedCards[j] === cardText) { isSelected = true; break; } }
+                    if (isSelected) cardElements[i].classList.add('selected'); else cardElements[i].classList.remove('selected');
+                }
+            }
+
+            function handleCardClick(clickedCardText) {
+                var index = -1;
+                for (var i = 0; i < selectedCards.length; i++) { if (selectedCards[i] === clickedCardText) { index = i; break; } }
+                if (index > -1) selectedCards.splice(index, 1); else if (selectedCards.length < 2) selectedCards.push(clickedCardText);
+                updateSelection();
+                if (selectedCards.length === 2) renderActions(); else actionsElement.innerHTML = '';
+            }
+            
+            function renderActions() {
+                actionsElement.innerHTML = '';
+                var card1 = selectedCards[0], card2 = selectedCards[1];
+                var copyButton = document.createElement('button'); copyButton.className = 'copy-btn'; copyButton.textContent = '両方の質問(A/B)をコピー'; copyButton.setAttribute('data-action', 'copy'); actionsElement.appendChild(copyButton);
+                var message = document.createElement('p'); message.textContent = 'どちらの質問を決定しますか？'; actionsElement.appendChild(message);
+                var createChoice = function(label, decCard, disCard) {
+                    var container = document.createElement('div'); container.className = 'choice-container';
+                    var text = document.createElement('p'); text.className = 'choice-text'; text.textContent = label + '. ' + decCard;
+                    var btn = document.createElement('button'); btn.className = 'decide-btn'; btn.textContent = '「' + label + '」を決定'; btn.setAttribute('data-action', 'decide'); btn.setAttribute('data-decision', decCard); btn.setAttribute('data-discard', disCard);
+                    container.appendChild(text); container.appendChild(btn);
+                    return container;
+                };
+                actionsElement.appendChild(createChoice('A', card1, card2));
+                actionsElement.appendChild(createChoice('B', card2, card1));
+            }
+
+            function executeAction(decision, discard) {
+                var li_d = document.createElement('li'); li_d.textContent = decision; decisionListElement.appendChild(li_d);
+                var li_s = document.createElement('li'); li_s.textContent = discard; discardListElement.appendChild(li_s);
+                var newHand = [];
+                for(var i=0; i < hand.length; i++) { if(hand[i] !== decision && hand[i] !== discard) newHand.push(hand[i]); }
+                hand = newHand;
+                for (var k = 0; k < 2; k++) { if (deck.length > 0) hand.push(deck.pop()); }
+                selectedCards = []; actionsElement.innerHTML = ''; updateDeckCount(); renderHand();
+            }
+            
+            function updateDeckCount() { deckCountElement.textContent = deck.length; }
+
+            document.getElementById('game-container').addEventListener('click', function(event) {
+                var target = event.target;
+                if (target.id === 'reset-button') { if (confirm('現在のゲームをリセットして、新しく開始しますか？')) startGame(); return; }
+                var card = target.closest('.card');
+                if (card) {
+                    var cardElements = handElement.children;
+                    for (var i = 0; i < cardElements.length; i++) { if (cardElements[i] === card) { handleCardClick(hand[i]); break; } }
+                    return;
+                }
+                if (target.getAttribute('data-action') === 'decide') { executeAction(target.getAttribute('data-decision'), target.getAttribute('data-discard')); return; }
+                if (target.getAttribute('data-action') === 'copy') {
+                    if (selectedCards.length < 2) return;
+                    var textToCopy = 'A. ' + selectedCards[0] + '\n\nB. ' + selectedCards[1];
+                    copyTextArea.value = textToCopy;
+                    modalBg.style.display = 'flex';
+                    copyTextArea.select();
+                    return;
+                }
+            });
+
+            closeModalBtn.addEventListener('click', function() { modalBg.style.display = 'none'; });
+            modalBg.addEventListener('click', function(event) { if (event.target === modalBg) modalBg.style.display = 'none'; });
+
+            startGame();
+        })();
+    </script>
+</body>
+</html>
